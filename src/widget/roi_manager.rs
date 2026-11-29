@@ -29,7 +29,7 @@ impl Default for RoiManagerWidget {
     fn default() -> Self {
         Self {
             win: crate::widget::detached::DetachedWindow::new(
-                egui::Id::new("roi_manager_widget"),
+                egui::Id::unique("roi_manager_widget"),
                 egui::vec2(320.0, 360.0),
             ),
             open: false,

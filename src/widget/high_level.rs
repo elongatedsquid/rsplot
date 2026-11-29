@@ -19,6 +19,8 @@ use crate::core::backend::{
 };
 use crate::core::calibration::Calibration;
 use crate::core::colormap::{AutoscaleMode, Colormap, ColormapName, Normalization};
+use crate::core::items::CurveInterpolation;
+use crate::core::items::CurveInterpolation::Linear;
 use crate::core::items::{Baseline, ErrorBars, LineStyle, ScalarMask, Symbol};
 use crate::core::marker::{Marker, MarkerConstraint, MarkerKind};
 use crate::core::plot::{DataMargins, DataRange, GraphGrid, Plot, PlotId};
@@ -2333,7 +2335,8 @@ fn curve_data_from_spec_hl(spec: &CurveSpec<'_>) -> CurveData {
         .with_width(spec.line_width)
         .with_line_style(spec.line_style.clone())
         .with_marker_size(spec.symbol_size)
-        .with_y_axis(spec.y_axis);
+        .with_y_axis(spec.y_axis)
+        .with_interpolation(spec.interpolation);
     if let CurveColor::PerVertex(colors) = &spec.color {
         curve = curve.with_colors(
             colors
@@ -2708,6 +2711,7 @@ fn curve_spec_from_data(curve: &CurveData) -> CurveSpec<'_> {
         // record's labels are preserved across this re-application path.
         x_label: None,
         y_label: None,
+        interpolation: curve.interpolation,
     }
 }
 
@@ -4429,6 +4433,16 @@ impl PlotWidget {
         self.add_curve_spec(CurveSpec::new(x, y, color))
     }
 
+    pub fn add_curve_with_interpolation(
+        &mut self,
+        x: &[f64],
+        y: &[f64],
+        color: Color32,
+        interpolation: CurveInterpolation,
+    ) -> ItemHandle {
+        self.add_curve_spec(CurveSpec::new(x, y, color).with_interpolation(interpolation))
+    }
+
     /// Add a curve and assign a legend label.
     pub fn add_curve_with_legend(
         &mut self,
@@ -4438,6 +4452,19 @@ impl PlotWidget {
         legend: impl Into<String>,
     ) -> ItemHandle {
         let handle = self.add_curve(x, y, color);
+        self.set_item_legend(handle, legend);
+        handle
+    }
+
+    pub fn add_curve_with_legend_and_interpolation(
+        &mut self,
+        x: &[f64],
+        y: &[f64],
+        color: Color32,
+        legend: impl Into<String>,
+        interpolation: CurveInterpolation,
+    ) -> ItemHandle {
+        let handle = self.add_curve_with_interpolation(x, y, color, interpolation);
         self.set_item_legend(handle, legend);
         handle
     }
@@ -6467,7 +6494,7 @@ impl PlotWidget {
     /// });
     /// ```
     pub fn show_profile_toolbar(&self, ui: &mut egui::Ui) -> ProfileMode {
-        let id = egui::Id::new(self.backend().plot().id).with("profile_mode");
+        let id = egui::Id::unique(self.backend().plot().id).with("profile_mode");
         let mut mode = ui
             .data(|d| d.get_temp::<ProfileMode>(id))
             .unwrap_or_default();
@@ -8853,8 +8880,8 @@ impl Plot2D {
     /// ```
     pub fn show_median_filter_toolbar(&mut self, ui: &mut egui::Ui) -> bool {
         let plot_id = self.backend().plot().id;
-        let open_id = egui::Id::new(plot_id).with("median_filter_open");
-        let params_id = egui::Id::new(plot_id).with("median_filter_params");
+        let open_id = egui::Id::unique(plot_id).with("median_filter_open");
+        let params_id = egui::Id::unique(plot_id).with("median_filter_params");
 
         let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         let has_image = self.get_image_pixels_raw().is_some();
@@ -8908,7 +8935,7 @@ impl Plot2D {
     /// toolbar row.
     pub fn symbol_tool_button(&mut self, ui: &mut egui::Ui) {
         let plot_id = self.backend().plot().id;
-        let size_id = egui::Id::new(plot_id).with("symbol_tool_size");
+        let size_id = egui::Id::unique(plot_id).with("symbol_tool_size");
         let mut size = ui.data(|d| d.get_temp::<f32>(size_id)).unwrap_or(7.0);
 
         ui.menu_button("Symbol", |ui| {
@@ -9032,8 +9059,8 @@ impl Plot2D {
     /// by this plot's id. Returns `true` while the window is open this frame.
     pub fn show_pixel_histogram_toolbar(&mut self, ui: &mut egui::Ui) -> bool {
         let plot_id = self.backend().plot().id;
-        let open_id = egui::Id::new(plot_id).with("pixel_histogram_open");
-        let bins_id = egui::Id::new(plot_id).with("pixel_histogram_bins");
+        let open_id = egui::Id::unique(plot_id).with("pixel_histogram_open");
+        let bins_id = egui::Id::unique(plot_id).with("pixel_histogram_bins");
 
         let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         let has_image = self.get_image_pixels_raw().is_some();
@@ -11045,7 +11072,7 @@ impl ImageView {
         let show_colorbar = self.show_colorbar;
         let mut colorbar_clicked = false;
         let _ = self.image_plot.show_toolbar_with(ui, |ui, _| {
-            let id = egui::Id::new(plot_id);
+            let id = egui::Id::unique(plot_id);
             Self::settings_window_button(
                 ui,
                 id.with("interp_open"),
@@ -11128,7 +11155,7 @@ impl ImageView {
     /// from the toolbar's `interp` button. silx has no interpolation toolbar
     /// action; this is a port-specific control, surfaced like the others.
     fn show_interp_window(&mut self, ui: &mut egui::Ui) {
-        let open_id = egui::Id::new(self.image_plot.plot().id).with("interp_open");
+        let open_id = egui::Id::unique(self.image_plot.plot().id).with("interp_open");
         if !ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false) {
             return;
         }
@@ -11157,7 +11184,7 @@ impl ImageView {
     /// block factors (silx `AggregationModeAction` toolbutton menu +
     /// `ImageDataAggregated` `lodx`/`lody`).
     fn show_aggregation_window(&mut self, ui: &mut egui::Ui) {
-        let open_id = egui::Id::new(self.image_plot.plot().id).with("agg_open");
+        let open_id = egui::Id::unique(self.image_plot.plot().id).with("agg_open");
         if !ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false) {
             return;
         }
@@ -11201,7 +11228,7 @@ impl ImageView {
     /// The detached "Alpha" window (the active-image transparency slider, silx
     /// `ActiveImageAlphaSlider`), opened from the toolbar's `alpha` button.
     fn show_alpha_window(&mut self, ui: &mut egui::Ui) {
-        let open_id = egui::Id::new(self.image_plot.plot().id).with("alpha_open");
+        let open_id = egui::Id::unique(self.image_plot.plot().id).with("alpha_open");
         if !ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false) {
             return;
         }
@@ -11230,7 +11257,7 @@ impl ImageView {
     /// [`ProfileWindow`] (silx `ProfileToolBar` split button +
     /// `ProfileWindow`).
     fn show_profile_tool_window(&mut self, ui: &mut egui::Ui) {
-        let open_id = egui::Id::new(self.image_plot.plot().id).with("profile_open");
+        let open_id = egui::Id::unique(self.image_plot.plot().id).with("profile_open");
         if !ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false) {
             return;
         }
@@ -11261,7 +11288,7 @@ impl ImageView {
     /// the pencil / eraser / brush / clear / invert / non-finite / threshold
     /// controls (silx `MaskToolsDockWidget`).
     fn show_mask_window(&mut self, ui: &mut egui::Ui) {
-        let open_id = egui::Id::new(self.image_plot.plot().id).with("mask_open");
+        let open_id = egui::Id::unique(self.image_plot.plot().id).with("mask_open");
         if !ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false) {
             return;
         }

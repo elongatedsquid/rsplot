@@ -221,7 +221,7 @@ impl PrintPreview {
             selected: None,
             view_scale: 0.5,
             open: false,
-            win: DetachedWindow::new(egui::Id::new("rsplot_print_preview"), vec2(480.0, 640.0)),
+            win: DetachedWindow::new(egui::Id::unique("rsplot_print_preview"), vec2(480.0, 640.0)),
             drag: None,
         }
     }

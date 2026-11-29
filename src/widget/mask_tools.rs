@@ -1009,7 +1009,7 @@ impl MaskToolsWidget {
         }
         let painter = ui.ctx().layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new("mask-brush-preview"),
+            egui::Id::unique("mask-brush-preview"),
         ));
         painter.with_clip_rect(area).add(egui::Shape::dashed_line(
             &outline,

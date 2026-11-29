@@ -25,7 +25,7 @@ impl Default for LimitsWidget {
     fn default() -> Self {
         Self {
             win: crate::widget::detached::DetachedWindow::new(
-                egui::Id::new("limits_widget"),
+                egui::Id::unique("limits_widget"),
                 egui::vec2(300.0, 360.0),
             ),
             open: false,

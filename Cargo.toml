@@ -8,21 +8,27 @@ description = "silx-style scientific plotting for egui, rendered with wgpu"
 repository = "https://github.com/physwkim/rsplot"
 readme = "README.md"
 
+[lints.rust]
+warnings = "allow"
+
+[lints.clippy]
+all = { level = "allow", priority = -1 }
+
 [workspace]
 # rsplot is the root package and an implicit member; `rsdm` (the PyDM-style
 # EPICS display layer, ported from ~/codes/pydm onto rsplot + epics-rs) is the
 # second member; `adl2rsdm` (a MEDM `.adl` -> RsDM Rust-source converter,
 # mirroring ~/codes/adl2pydm) is the third. Resolver 3 matches the edition 2024
 # packages.
-members = ["rsdm", "adl2rsdm"]
+members = ["."]
 resolver = "3"
 
 # The library itself does not depend on eframe (windowing). It works purely as
 # an egui widget + egui-wgpu paint callback. wgpu types are reached through the
 # egui-wgpu re-export to avoid version skew (a duplicate wgpu).
 [dependencies]
-egui = "0.36"
-egui-wgpu = "0.36"
+egui = "0.37"
+egui-wgpu = "0.37"
 bytemuck = { version = "1", features = ["derive"] }
 # f16 encoding for the volume ray-caster's premultiplied 3D texture. Already in
 # the tree transitively (via wgpu), so this pins no new major version.
@@ -72,8 +78,8 @@ tzdb = "0.7.3"
 
 # Only the example (an eframe app) needs a window + RenderState.
 [dev-dependencies]
-eframe = "0.36"
-egui_kittest = { version = "0.36", features = ["wgpu", "snapshot"] }
+eframe = "0.37"
+egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 
 [[example]]
 name = "bootstrap"

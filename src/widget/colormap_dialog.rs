@@ -77,7 +77,7 @@ impl Default for ColormapDialog {
             histogram_norm: None,
             was_open: false,
             win: crate::widget::detached::DetachedWindow::new(
-                egui::Id::new("colormap_dialog"),
+                egui::Id::unique("colormap_dialog"),
                 egui::vec2(320.0, 420.0),
             ),
             open: false,

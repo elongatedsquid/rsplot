@@ -936,6 +936,24 @@ fn apply_interaction(
     // aspect-ratio expansion), so pan/zoom act on exactly what is on screen.
     let base = (view.x.min, view.x.max, view.y.min, view.y.max);
 
+    if response.has_focus() && plot.pan_with_arrow_keys() {
+        let (px, py) = plot.pan_axes_override.unwrap_or((true, true));
+        for (key, dir) in [
+            (egui::Key::ArrowLeft, interaction::PanDirection::Left),
+            (egui::Key::ArrowRight, interaction::PanDirection::Right),
+            (egui::Key::ArrowUp, interaction::PanDirection::Up),
+            (egui::Key::ArrowDown, interaction::PanDirection::Down),
+        ] {
+            let allowed = match dir {
+                interaction::PanDirection::Left | interaction::PanDirection::Right => px,
+                interaction::PanDirection::Up | interaction::PanDirection::Down => py,
+            };
+            if allowed && ui.input(|i| i.key_pressed(key)) {
+                arrow_pan(plot, dir);
+            }
+        }
+    }
+
     // Arrow-key pan: when the plot area has keyboard focus and arrow-key panning
     // is enabled, arrow keys pan by a fraction of the view (silx
     // `PanWithArrowKeysAction` -> `PlotWidget.pan` with factor 0.1). One press is
@@ -1042,17 +1060,16 @@ fn apply_interaction(
         || response.dragged_by(PointerButton::Secondary)
         || primary_pan
     {
-        // Push the pre-pan view once, at the start of the pan gesture, so
-        // zoom-back can restore it (silx pushes on box-zoom; here the limits
-        // history also captures pan gestures — push on drag-start, not every
-        // frame).
-        if response.drag_started() {
-            plot.push_limits();
-        }
-        let delta = ui.input(|i| i.pointer.delta());
+        let raw_delta = ui.input(|i| i.pointer.delta());
+        let (px, py) = plot.pan_axes_override.unwrap_or((true, true));
+        let delta = egui::Vec2::new(
+            if px { raw_delta.x } else { 0.0 },
+            if py { raw_delta.y } else { 0.0 },
+        );
         if delta != egui::Vec2::ZERO {
-            // Pan the whole view: silx `Pan.drag` shifts x, left-y, AND y2 in
-            // the same gesture (`PlotInteraction.py:260-335`).
+            if response.drag_started() {
+                plot.push_limits();
+            }
             let (next, next_y2) =
                 interaction::pan_view((base, plot.y2), area, delta, plot.x_scale, plot.y_scale);
             commit(plot, next, next_y2);
@@ -1081,14 +1098,18 @@ fn apply_interaction(
             // silx `_onWheel` (PlotInteraction.py:1905-1917): keep-aspect zooms
             // every axis; otherwise Shift/Alt override the per-axis zoom flags,
             // and with every axis disabled the wheel does not zoom at all.
+
             let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
-            let enabled = interaction::wheel_enabled_axes(
-                plot.keep_aspect,
-                shift,
-                alt,
-                plot.zoom_x_enabled(),
-                plot.zoom_y_enabled(),
-            );
+            let enabled = plot.scroll_zoom_axes_override.unwrap_or_else(|| {
+                interaction::wheel_enabled_axes(
+                    plot.keep_aspect,
+                    shift,
+                    alt,
+                    plot.zoom_x_enabled(),
+                    plot.zoom_y_enabled(),
+                )
+            });
+
             if enabled != (false, false) {
                 let centre = view.pixel_to_data(p);
                 // The y2 zoom centre is the same pixel mapped through the
@@ -1854,6 +1875,7 @@ mod tests {
             let mut f = screen_input(screen);
             f.events.push(egui::Event::PointerMoved(c));
             f.events.push(egui::Event::MouseWheel {
+                source: egui::MouseWheelSource::Wheel,
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, dy),
                 phase: egui::TouchPhase::Move,
@@ -1912,6 +1934,7 @@ mod tests {
             let mut f = screen_input(screen);
             f.events.push(egui::Event::PointerMoved(c));
             f.events.push(egui::Event::MouseWheel {
+                source: egui::MouseWheelSource::Wheel,
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, 7.0),
                 phase: egui::TouchPhase::Move,
@@ -1972,6 +1995,7 @@ mod tests {
         let mut f = screen_input(screen);
         f.events.push(egui::Event::PointerMoved(c));
         f.events.push(egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Wheel,
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, 7.0),
             phase: egui::TouchPhase::Move,
@@ -2004,6 +2028,7 @@ mod tests {
         let mut f = screen_input(screen);
         f.events.push(egui::Event::PointerMoved(c));
         f.events.push(egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Wheel,
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, scroll_y),
             phase: egui::TouchPhase::Move,

@@ -924,6 +924,7 @@ mod tests {
 
     fn wheel(unit: MouseWheelUnit, x: f32, y: f32) -> Event {
         Event::MouseWheel {
+            source: egui::MouseWheelSource::Wheel,
             unit,
             delta: Vec2::new(x, y),
             // Momentum phases are deliberately NOT filtered: Qt delivers

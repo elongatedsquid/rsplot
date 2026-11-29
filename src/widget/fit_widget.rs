@@ -469,7 +469,7 @@ impl FitWidget {
             data_handle: None,
             fit_handle: None,
             win: crate::widget::detached::DetachedWindow::new(
-                egui::Id::new(plot_id).with("fit_widget"),
+                egui::Id::unique(plot_id).with("fit_widget"),
                 egui::vec2(600.0, 400.0),
             ),
             open: false,

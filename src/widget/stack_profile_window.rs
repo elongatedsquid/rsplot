@@ -63,7 +63,7 @@ impl StackProfileWindow {
             image_handle: None,
             last_dims: None,
             last_profile: None,
-            window_id: egui::Id::new(plot_id).with("stack_profile_window"),
+            window_id: egui::Id::unique(plot_id).with("stack_profile_window"),
             open: false,
             size: egui::vec2(420.0, 320.0),
             placement: None,

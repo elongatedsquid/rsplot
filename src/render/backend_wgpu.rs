@@ -899,7 +899,8 @@ fn curve_data_from_spec(spec: CurveSpec<'_>) -> CurveData {
         .with_width(spec.line_width)
         .with_line_style(spec.line_style)
         .with_marker_size(spec.symbol_size)
-        .with_y_axis(spec.y_axis);
+        .with_y_axis(spec.y_axis)
+        .with_interpolation(spec.interpolation);
     if let CurveColor::PerVertex(colors) = spec.color {
         curve = curve.with_colors(
             colors
@@ -1556,6 +1557,7 @@ mod tests {
     use egui::{Color32, Rect, pos2};
 
     use crate::core::colormap::Colormap;
+    use crate::core::items::CurveInterpolation::Linear;
     use crate::core::items::{Baseline, ErrorBars, LineStyle, Symbol};
     use crate::core::marker::{MarkerConstraint, MarkerKind};
     use crate::render::gpu_image::{ImagePixels, InterpolationMode};
@@ -1586,6 +1588,7 @@ mod tests {
             baseline: Baseline::PerPoint(vec![1.0, 1.5, 2.0]),
             x_label: None,
             y_label: None,
+            interpolation: Linear,
         };
 
         let curve = curve_data_from_spec(spec);

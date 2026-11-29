@@ -62,7 +62,7 @@ impl PrintDialog {
             printer_names: Vec::new(),
             selected: 0,
             win: crate::widget::detached::DetachedWindow::new(
-                egui::Id::new("rsplot_print_dialog"),
+                egui::Id::unique("rsplot_print_dialog"),
                 vec2(300.0, 110.0),
             ),
         }

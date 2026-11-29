@@ -11,7 +11,7 @@ use std::path::Path;
 use egui::{Color32, Pos2, Rect};
 
 use crate::core::colormap::Colormap;
-use crate::core::items::{Baseline, ErrorBars, LineStyle, Symbol};
+use crate::core::items::{Baseline, CurveInterpolation, ErrorBars, LineStyle, Symbol};
 use crate::core::marker::MarkerConstraint;
 use crate::core::shape::ShapeKind;
 use crate::core::transform::{Margins, YAxis};
@@ -55,6 +55,7 @@ pub struct CurveSpec<'a> {
     /// `addCurve(ylabel=...)` / `Curve.setYLabel`). Routed to the left or right
     /// (y2) axis by [`Self::y_axis`]. `None` keeps the graph's default Y label.
     pub y_label: Option<&'a str>,
+    pub interpolation: CurveInterpolation,
 }
 
 impl<'a> CurveSpec<'a> {
@@ -77,7 +78,14 @@ impl<'a> CurveSpec<'a> {
             baseline: Baseline::Scalar(0.0),
             x_label: None,
             y_label: None,
+            interpolation: CurveInterpolation::Linear,
         }
+    }
+
+    /// Set the data-to-screen interpolation (silx image `interpolation`).
+    pub fn with_interpolation(mut self, interpolation: CurveInterpolation) -> Self {
+        self.interpolation = interpolation;
+        self
     }
 }
 
@@ -162,12 +170,6 @@ impl<'a> ImageSpec<'a> {
             aggregation_block: (1, 1),
             alpha_map: None,
         }
-    }
-
-    /// Set the data-to-screen interpolation (silx image `interpolation`).
-    pub fn with_interpolation(mut self, interpolation: InterpolationMode) -> Self {
-        self.interpolation = interpolation;
-        self
     }
 
     /// Set the block aggregation and per-axis block factors `(block_x, block_y)`

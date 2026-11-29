@@ -490,7 +490,7 @@ impl ProfileWindow {
             plot,
             source: None,
             curve_handles: Vec::new(),
-            window_id: egui::Id::new(plot_id).with("profile_window"),
+            window_id: egui::Id::unique(plot_id).with("profile_window"),
             open: false,
             line_width: 1,
             method: ProfileMethod::Mean,
