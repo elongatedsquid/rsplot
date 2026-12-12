@@ -27,8 +27,8 @@ resolver = "3"
 # an egui widget + egui-wgpu paint callback. wgpu types are reached through the
 # egui-wgpu re-export to avoid version skew (a duplicate wgpu).
 [dependencies]
-egui = "0.37"
-egui-wgpu = "0.37"
+egui = "0.38"
+egui-wgpu = "0.38"
 bytemuck = { version = "1", features = ["derive"] }
 # f16 encoding for the volume ray-caster's premultiplied 3D texture. Already in
 # the tree transitively (via wgpu), so this pins no new major version.
@@ -45,12 +45,12 @@ tiff = "0.11"
 # HDF5 mask save/load (silx MaskToolsWidget HDF5 branch, via h5py). The
 # pure-Rust `rust-hdf5` crate reads/writes HDF5 with no native libhdf5
 # dependency, so it is a plain build-everywhere dependency.
-rust-hdf5 = "0.2"
+rust-hdf5 = "0.8"
 # Native Save/load file dialog for the toolbar Save action (mirrors silx's QFileDialog).
-rfd = "0.17"
+rfd = "0.18"
 # System clipboard for the toolbar Copy action (set_image with the wgpu readback RGBA).
 # Default features; the `image` crate it pulls is already in the tree via egui-winit.
-arboard = "3.6"
+arboard = "3.7"
 # Fast slice median for the median-filter analysis action (silx MedianFilterAction
 # / silx.math.medianfilter). The crate's `Medianf64::medf_unchecked` gives the silx
 # selection (sorted[n/2]) for the odd, NaN-free windows that dominate; the even /
@@ -78,8 +78,8 @@ tzdb = "0.7.3"
 
 # Only the example (an eframe app) needs a window + RenderState.
 [dev-dependencies]
-eframe = "0.37"
-egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
+eframe = "0.38"
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
 
 [[example]]
 name = "bootstrap"

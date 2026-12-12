@@ -1386,7 +1386,7 @@ mod tests {
         } else {
             H5File::create(path).unwrap()
         };
-        let ds = file.new_dataset::<T>().shape(shape).create(name).unwrap();
+        let ds = file.new_dataset::<T>().shape(shape.iter().map(|&d| d as u64).collect::<Vec<u64>>()).create(name).unwrap();
         ds.write_raw(data).unwrap();
         file.close().unwrap();
     }
