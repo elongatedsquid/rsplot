@@ -707,6 +707,7 @@ impl<'a> PlotView<'a> {
             colorbar: with_colorbar && interactive_bar,
             y2: with_y2,
             margins: plot.margins,
+            auto_margins: plot.auto_margins,
             // Hidden axes zero the margins (silx setAxesDisplayed(False)).
             axes_hidden: !axes_displayed,
             extra: plot
@@ -4018,13 +4019,15 @@ mod tests {
         }
     }
 
-    /// silx `GLPlotFrame` margins are `int(ratio * size)` with the default ratios
+    /// When `auto_margins` is disabled (e.g. via `set_axes_margins`), silx
+    /// `GLPlotFrame` margins are `int(ratio * size)` with the default ratios
     /// (left, top, right, bottom) = (0.15, 0.1, 0.1, 0.15): one rule, no fixed
     /// pixel gutters, and a title or axis label does not move the data area.
     #[test]
-    fn data_area_is_the_default_margin_ratios_of_the_plot_rect() {
+    fn explicit_margins_use_silx_ratios_of_the_plot_rect() {
         let ctx = egui::Context::default();
         let mut plot = Plot::new(0);
+        plot.auto_margins = false;
         plot.limits = (0.0, 100.0, 0.0, 100.0);
         let screen = egui::vec2(615.0, 470.0);
         let (_, area) = run_frame(&ctx, &mut plot, screen_input(screen));
@@ -4037,6 +4040,39 @@ mod tests {
         plot.y_label = Some("y".into());
         let (_, labelled) = run_frame(&ctx, &mut plot, screen_input(screen));
         assert_eq!(labelled, area);
+    }
+
+    /// By default (`auto_margins = true`), gutters fit tightly to the measured
+    /// tick labels and titles in logical pixels rather than scaling with the
+    /// widget width, so wide viewports do not accumulate huge empty margins.
+    #[test]
+    fn auto_margins_keep_tight_pixel_gutters_on_wide_viewports() {
+        let ctx = egui::Context::default();
+        let mut plot = Plot::new(0);
+        plot.limits = (0.0, 2000.0, 0.0, 12000.0);
+        plot.x_label = Some("Energy [keV]".into());
+        plot.y_label = Some("Counts".into());
+
+        let (_, narrow) = run_frame(&ctx, &mut plot, screen_input(egui::vec2(600.0, 400.0)));
+        let (_, wide) = run_frame(&ctx, &mut plot, screen_input(egui::vec2(2200.0, 600.0)));
+
+        // Left and right gutters stay pixel-tight on a 2200 px wide plot
+        // (silx's 15% / 10% ratios would take 330 px left and 220 px right).
+        assert!(wide.left() < 100.0, "left gutter too wide: {}", wide.left());
+        assert_eq!(2200.0 - wide.right(), 12.0, "right gutter should be 12 px");
+        assert_eq!(wide.top(), 12.0, "top gutter without title should be 12 px");
+        assert!(
+            600.0 - wide.bottom() < 70.0,
+            "bottom gutter too tall: {}",
+            600.0 - wide.bottom()
+        );
+        // Gutter sizes are content-driven, not proportional to widget width.
+        assert!(
+            (wide.left() - narrow.left()).abs() <= 2.0,
+            "left gutter should not scale with width: narrow={}, wide={}",
+            narrow.left(),
+            wide.left()
+        );
     }
 
     #[test]

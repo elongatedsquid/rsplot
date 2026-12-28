@@ -10081,6 +10081,19 @@ impl PlotWidget {
         self.backend.plot().margins
     }
 
+    /// Toggle tight content-fitted chrome gutters (default `true`). Calling
+    /// [`Self::set_axes_margins`] disables auto margins in favor of explicit
+    /// fractional margins; call `set_auto_margins(true)` to re-enable them.
+    pub fn set_auto_margins(&mut self, enabled: bool) {
+        self.backend.set_auto_margins(enabled);
+    }
+
+    /// Whether chrome gutters auto-fit to measured axis text instead of using
+    /// fractional [`Margins`].
+    pub fn is_auto_margins(&self) -> bool {
+        self.backend.plot().auto_margins
+    }
+
     pub fn set_graph_title(&mut self, title: impl Into<String>) {
         let title = title.into();
         self.backend.set_title(Some(&title));

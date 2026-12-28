@@ -533,9 +533,14 @@ pub struct Plot {
     pub background: Color32,
     /// Data-space limits `(x_min, x_max, y_min, y_max)`.
     pub limits: (f64, f64, f64, f64),
-    /// silx `setAxesMargins`: the one rule sizing the data area inside the plot
-    /// rect. Defaults to silx's (0.15, 0.1, 0.1, 0.15).
+    /// silx `setAxesMargins`: fractional margins used when [`Self::auto_margins`]
+    /// is `false`. Defaults to silx's (0.15, 0.1, 0.1, 0.15).
     pub margins: Margins,
+    /// When `true` (default), chrome gutters auto-fit tightly to measured tick
+    /// labels, offset texts, and axis/graph titles plus a small fixed outer
+    /// padding, and axis titles sit right beside their tick labels. Calling
+    /// `set_axes_margins` sets this to `false` and uses [`Self::margins`].
+    pub auto_margins: bool,
     /// Colormap drawn as the colorbar (mirrors the displayed image's colormap).
     /// `None` hides the colorbar (`doc/design.md` §5·§8).
     pub colormap: Option<Colormap>,
@@ -933,6 +938,7 @@ impl Plot {
             background: Color32::WHITE,
             limits: (0.0, 100.0, 0.0, 100.0),
             margins: Margins::default(),
+            auto_margins: true,
             colormap: None,
             colorbar_empty: false,
             show_colorbar: true,

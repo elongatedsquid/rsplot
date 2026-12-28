@@ -334,6 +334,7 @@ pub trait Backend {
     fn pixel_to_data(&self, p: Pos2, axis: YAxis) -> Option<(f64, f64)>;
     fn plot_bounds_in_pixels(&self) -> Option<Rect>;
     fn set_axes_margins(&mut self, margins: Margins);
+    fn set_auto_margins(&mut self, enabled: bool);
 
     fn set_title(&mut self, title: Option<&str>);
     fn set_x_label(&mut self, label: Option<&str>);

@@ -962,6 +962,11 @@ impl Backend for WgpuBackend {
 
     fn set_axes_margins(&mut self, margins: Margins) {
         self.plot.margins = margins;
+        self.plot.auto_margins = false;
+    }
+
+    fn set_auto_margins(&mut self, enabled: bool) {
+        self.plot.auto_margins = enabled;
     }
 
     fn set_title(&mut self, title: Option<&str>) {
