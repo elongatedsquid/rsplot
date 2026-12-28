@@ -1440,27 +1440,43 @@ pub fn set_curve(render_state: &RenderState, plot_id: PlotId, curve: &CurveData)
 }
 
 /// Upload `curves` to the GPU as the plot's full curve set (replacing any
-/// existing curves), preserving order. Each curve keeps its own Y-axis binding
-/// ([`CurveData::y_axis`]). Requires [`install`] to have run first.
+/// existing curves), preserving order. Reuses existing [`GpuCurve`] buffers in
+/// place when capacity and buffer layout fit, reallocating only slots that grew
+/// or gained new GPU buffers (per-vertex colors, dashing, fill, or error bars).
+/// Each curve keeps its own Y-axis binding ([`CurveData::y_axis`]). Requires
+/// [`install`] to have run first.
 pub fn set_curves(render_state: &RenderState, plot_id: PlotId, curves: &[CurveData]) {
     let mut renderer = render_state.renderer.write();
     let res: &mut WgpuResources = renderer
         .callback_resources
         .get_mut()
         .expect("WgpuResources not installed — call rsplot::install() first");
-    let gpu_curves: Vec<GpuCurve> = curves
-        .iter()
-        .map(|curve| {
-            GpuCurve::new(
+    let _ = res.get_or_insert_plot(&render_state.device, plot_id);
+    let curve_pipeline = &res.curve_pipeline;
+    let plot_data = res
+        .plots
+        .get_mut(&plot_id)
+        .expect("plot entry was just inserted");
+    plot_data.curves.truncate(curves.len());
+    for (idx, curve) in curves.iter().enumerate() {
+        if let Some(existing) = plot_data.curves.get_mut(idx) {
+            if !existing.update(&render_state.queue, curve) {
+                *existing = GpuCurve::new(
+                    &render_state.device,
+                    &render_state.queue,
+                    curve_pipeline,
+                    curve,
+                );
+            }
+        } else {
+            plot_data.curves.push(GpuCurve::new(
                 &render_state.device,
                 &render_state.queue,
-                &res.curve_pipeline,
+                curve_pipeline,
                 curve,
-            )
-        })
-        .collect();
-    let plot_data = res.get_or_insert_plot(&render_state.device, plot_id);
-    plot_data.curves = gpu_curves;
+            ));
+        }
+    }
     plot_data.reset_order();
 }
 
@@ -2172,5 +2188,54 @@ mod tests {
         let right = backend.add_curve(right_curve());
         assert!(backend.remove_hosted(right, || false));
         assert!(!backend.plot().has_right_axis());
+    }
+
+    #[test]
+    fn set_curves_reuses_gpu_buffers_when_capacity_fits_and_reallocates_on_growth() {
+        let rs = egui_kittest::wgpu::create_render_state(
+            egui_kittest::wgpu::default_wgpu_setup(),
+            egui_wgpu::RendererOptions::default(),
+        );
+        install(&rs);
+        let plot_id: PlotId = 0x5e7_c04e;
+
+        let curve_a = CurveData::new(vec![0.0, 1.0, 2.0, 3.0], vec![1.0, 2.0, 3.0, 4.0], Color32::RED);
+        set_curves(&rs, plot_id, std::slice::from_ref(&curve_a));
+        let buf_initial = {
+            let renderer = rs.renderer.read();
+            let res: &WgpuResources = renderer.callback_resources.get().unwrap();
+            res.plots[&plot_id].curves[0].points_buffer()
+        };
+
+        // Updating with the same or smaller vertex count and compatible layout
+        // must reuse the existing GPU buffer in place.
+        let curve_b = CurveData::new(vec![0.0, 1.0, 2.0], vec![5.0, 6.0, 7.0], Color32::BLUE);
+        set_curves(&rs, plot_id, std::slice::from_ref(&curve_b));
+        let buf_reused = {
+            let renderer = rs.renderer.read();
+            let res: &WgpuResources = renderer.callback_resources.get().unwrap();
+            res.plots[&plot_id].curves[0].points_buffer()
+        };
+        assert_eq!(
+            buf_initial, buf_reused,
+            "set_curves must reuse existing GpuCurve buffers when capacity fits"
+        );
+
+        // Growing past the allocated capacity must reallocate cleanly.
+        let curve_c = CurveData::new(
+            vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+            vec![1.0; 6],
+            Color32::GREEN,
+        );
+        set_curves(&rs, plot_id, std::slice::from_ref(&curve_c));
+        let buf_grown = {
+            let renderer = rs.renderer.read();
+            let res: &WgpuResources = renderer.callback_resources.get().unwrap();
+            res.plots[&plot_id].curves[0].points_buffer()
+        };
+        assert_ne!(
+            buf_reused, buf_grown,
+            "set_curves must reallocate when vertex count exceeds capacity"
+        );
     }
 }

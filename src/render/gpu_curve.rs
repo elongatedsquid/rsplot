@@ -1449,6 +1449,11 @@ impl GpuCurve {
         gpu
     }
 
+    #[cfg(test)]
+    pub(crate) fn points_buffer(&self) -> wgpu::Buffer {
+        self.points.clone()
+    }
+
     /// Re-upload `curve`'s vertices into the existing buffer in place (dirty
     /// update), reusing all GPU resources. Returns `false` if the new vertex
     /// count exceeds the allocated [`Self::capacity`], in which case the caller
