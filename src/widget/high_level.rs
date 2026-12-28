@@ -25,7 +25,7 @@ use crate::core::calibration::Calibration;
 use crate::core::color::ItemColor;
 use crate::core::colormap::{Colormap, ColormapName, Normalization};
 use crate::core::item_bounds::{AxisExtent, ItemBounds, ItemGeometry, item_bounds};
-use crate::core::items::{Baseline, ErrorBars, LineStyle, ScalarMask, Symbol};
+use crate::core::items::{Baseline, CurveInterpolation, ErrorBars, LineStyle, ScalarMask, Symbol};
 use crate::core::marker::{Marker, MarkerConstraint, MarkerFilter, MarkerFont, MarkerKind};
 use crate::core::plot::{DataMargins, DataRange, GraphCursor, GraphGrid, Plot, PlotId, RoiRemoval};
 use crate::core::roi::{ManagedRoi, Roi, RoiInteractionMode, RoiLineStyle};
@@ -3133,7 +3133,8 @@ fn curve_data_from_spec_hl(spec: &CurveSpec<'_>) -> CurveData {
         .with_line_style(spec.line_style.clone())
         .with_marker_size(spec.symbol_size)
         .with_y_axis(spec.y_axis)
-        .with_precision(spec.precision.clone());
+        .with_precision(spec.precision.clone())
+        .with_interpolation(spec.interpolation);
     if let CurveColor::PerVertex(colors) = &spec.color {
         curve = curve.with_colors(colors.to_vec());
     }
@@ -3463,6 +3464,7 @@ fn curve_spec_from_data(curve: &CurveData, alpha: f32) -> CurveSpec<'_> {
         x_label: None,
         y_label: None,
         precision: curve.precision.clone(),
+        interpolation: curve.interpolation,
     }
 }
 
@@ -6236,6 +6238,29 @@ impl PlotWidget {
         legend: impl Into<String>,
     ) -> ItemHandle {
         let handle = self.add_curve(x, y, color);
+        self.set_item_legend(handle, legend);
+        handle
+    }
+
+    pub fn add_curve_with_interpolation(
+        &mut self,
+        x: &[f64],
+        y: &[f64],
+        color: Color32,
+        interpolation: CurveInterpolation,
+    ) -> ItemHandle {
+        self.add_curve_spec(CurveSpec::new(x, y, color).with_interpolation(interpolation))
+    }
+
+    pub fn add_curve_with_legend_and_interpolation(
+        &mut self,
+        x: &[f64],
+        y: &[f64],
+        color: Color32,
+        legend: impl Into<String>,
+        interpolation: CurveInterpolation,
+    ) -> ItemHandle {
+        let handle = self.add_curve_with_interpolation(x, y, color, interpolation);
         self.set_item_legend(handle, legend);
         handle
     }

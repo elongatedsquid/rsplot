@@ -803,6 +803,22 @@ pub struct Plot {
     /// `PlotInteraction.getZoomEnabledAxes`). A disabled axis keeps its range
     /// (silx `Zoom._getAxesExtent` substitutes the full plot bounds).
     zoom_enabled_axes: EnabledAxes,
+    /// Caller-forced wheel-zoom axis override (rsplot extension). When
+    /// `Some((x, y))`, the wheel handler uses this tuple **instead of**
+    /// consulting modifiers, `keep_aspect`, or `zoom_enabled_axes`.
+    /// A host that owns a "lock axis" UI can therefore force a fixed per-axis
+    /// wheel gate that the user cannot override with Shift/Alt. `None` (the
+    /// default) restores the silx modifier-driven behavior.
+    ///
+    /// Scoped to wheel zoom only — box-zoom and pan are unaffected.
+    pub scroll_zoom_axes_override: Option<(bool, bool)>,
+    /// Caller-forced pan axis override (rsplot extension). When `Some((x, y))`,
+    /// the pan handler zeroes the disabled axis's delta regardless of
+    /// `PlotInteractionMode`, drag button, or any other modifier. A disabled
+    /// axis's delta component becomes 0.0, so panning on it is a no-op that
+    /// frame. `None` (the default) allows both axes, matching silx
+    /// `ViewBox.setMouseEnabled(x=True, y=True)`.
+    pub pan_axes_override: Option<(bool, bool)>,
 }
 
 /// Which axes a zoom changes (silx `_utils.panzoom.EnabledAxes`).
@@ -985,6 +1001,8 @@ impl Plot {
             gpu_stack: Vec::new(),
             pan_with_arrow_keys: true,
             zoom_enabled_axes: EnabledAxes::default(),
+            scroll_zoom_axes_override: None,
+            pan_axes_override: None,
         }
     }
 
@@ -1359,6 +1377,31 @@ impl Plot {
     /// The axes enabled for zoom (silx `PlotInteraction.getZoomEnabledAxes`).
     pub fn zoom_enabled_axes(&self) -> EnabledAxes {
         self.zoom_enabled_axes
+    }
+
+    /// Force pan to affect only the given axes. `None` restores the default
+    /// (both axes pan).
+    pub fn set_pan_axes_override(&mut self, axes: Option<(bool, bool)>) {
+        self.pan_axes_override = axes;
+    }
+
+    pub fn pan_axes_override(&self) -> Option<(bool, bool)> {
+        self.pan_axes_override
+    }
+
+    /// Force the wheel zoom to affect only the given axes, ignoring modifiers,
+    /// `keep_aspect`, and `set_zoom_enabled_axes`. `None` clears the override
+    /// and restores silx behavior (modifiers first, then the axis flags).
+    ///
+    /// Use `Some((true, false))` to lock y-wheel-zoom while allowing x; the
+    /// user's Shift/Alt keys will be ignored as long as the override is set.
+    pub fn set_scroll_zoom_axes_override(&mut self, axes: Option<(bool, bool)>) {
+        self.scroll_zoom_axes_override = axes;
+    }
+
+    /// The current wheel-zoom axis override, if any.
+    pub fn scroll_zoom_axes_override(&self) -> Option<(bool, bool)> {
+        self.scroll_zoom_axes_override
     }
 
     /// Choose which axes a box zoom affects (silx

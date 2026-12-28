@@ -32,6 +32,7 @@ struct Params {
     use_vertex_color: f32,      // >0.5 to take color from `vcolors` per vertex
     dash_offset: f32,           // phase offset added to arc length before the dash test
     use_gap_color: f32,         // >0.5 to fill gaps with gap_color, else discard
+    interpolation: u32, // 0=linear, 1=pre, 2=post, 3=mid
 };
 
 @group(0) @binding(0) var<storage, read> params: Params;
@@ -71,25 +72,66 @@ struct VsOut {
 
 @vertex
 fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
-    let seg = vid / 6u;
+    var segments_per_pair = 1u;
+
+    if (params.interpolation == 1u || params.interpolation == 2u) {
+        segments_per_pair = 2u;
+    } else if (params.interpolation == 3u) {
+        segments_per_pair = 3u;
+    }
+
+    let seg = vid / (6u * segments_per_pair);
+    let sub = (vid / 6u) % segments_per_pair;
     let corner = vid % 6u;
 
-    // Per-corner endpoint selector (0 = segment start, 1 = segment end) and the
-    // perpendicular offset side, for the two triangles (start-, start+, end-)
-    // and (end-, start+, end+). Function-local `var` arrays so the dynamic index
-    // works on every backend.
     var endpoint = array<u32, 6>(0u, 0u, 1u, 1u, 0u, 1u);
     var side = array<f32, 6>(-1.0, 1.0, -1.0, -1.0, 1.0, 1.0);
 
-    let half_vp = params.viewport_px * 0.5;
-    // Endpoints in pixel space (NDC scaled by half the viewport).
-    let px0 = to_ndc(points[seg]) * half_vp;
-    let px1 = to_ndc(points[seg + 1u]) * half_vp;
+    let a = points[seg];
+    let b = points[seg + 1u];
 
-    // Perpendicular unit vector in pixels; degenerate (zero-length) segments
-    // collapse to a zero offset and draw nothing.
+    var p0 = a;
+    var p1 = b;
+
+    var idx0 = seg;
+    var idx1 = seg + 1u;
+
+    if (params.interpolation == 1u) {
+        if (sub == 0u) {
+            p1 = vec2<f32>(a.x, b.y);
+            idx1 = seg;
+        } else {
+            p0 = vec2<f32>(a.x, b.y);
+        }
+    } else if (params.interpolation == 2u) {
+        if (sub == 0u) {
+            p1 = vec2<f32>(b.x, a.y);
+        } else {
+            p0 = vec2<f32>(b.x, a.y);
+            idx0 = seg + 1u;
+        }
+    } else if (params.interpolation == 3u) {
+        let mid_x = (a.x + b.x) * 0.5;
+
+        if (sub == 0u) {
+            p1 = vec2<f32>(mid_x, a.y);
+            idx1 = seg;
+        } else if (sub == 1u) {
+            p0 = vec2<f32>(mid_x, a.y);
+            p1 = vec2<f32>(mid_x, b.y);
+        } else {
+            p0 = vec2<f32>(mid_x, b.y);
+            idx0 = seg + 1u;
+        }
+    }
+
+    let half_vp = params.viewport_px * 0.5;
+    let px0 = to_ndc(p0) * half_vp;
+    let px1 = to_ndc(p1) * half_vp;
+
     let delta = px1 - px0;
     let len = length(delta);
+
     var normal = vec2<f32>(0.0, 0.0);
     var dir = vec2<f32>(0.0, 0.0);
     if (len > 1e-6) {
@@ -99,8 +141,7 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
 
     let ep = endpoint[corner];
     let base = select(px0, px1, ep == 1u);
-    // Expand the quad by 1 px beyond half_width_px to give the AA feather zone
-    // a full pixel of coverage without clipping.
+
     let expanded_half_w = params.half_width_px + 1.0;
     let side_f = side[corner];
     let reach = gl_line_end_reach(params.half_width_px) * select(-1.0, 1.0, ep == 1u);
@@ -110,11 +151,11 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
     // The endpoints' colors and arc lengths. Clamp the indices to the bound array
     // length to stay in-bounds for the placeholder buffers when per-vertex color /
     // dashing is off.
-    let c0 = min(seg, arrayLength(&vcolors) - 1u);
-    let c1 = min(seg + 1u, arrayLength(&vcolors) - 1u);
+    let c0 = min(idx0, arrayLength(&vcolors) - 1u);
+    let c1 = min(idx1, arrayLength(&vcolors) - 1u);
     let per_vertex = params.use_vertex_color > 0.5;
-    let a0 = arclen[min(seg, arrayLength(&arclen) - 1u)];
-    let a1 = arclen[min(seg + 1u, arrayLength(&arclen) - 1u)];
+    let a0 = arclen[min(idx0, arrayLength(&arclen) - 1u)];
+    let a1 = arclen[min(idx1, arrayLength(&arclen) - 1u)];
 
     var out: VsOut;
     out.pos = vec4<f32>(pos_px / half_vp, 0.0, 1.0);

@@ -20,6 +20,7 @@ use egui::Color32;
 use egui_wgpu::wgpu;
 
 use crate::core::curve_pick::{CurvePickData, DataPrecision, StoredCurve};
+use crate::core::items::CurveInterpolation::{self, Linear};
 use crate::core::items::{
     Baseline, DEFAULT_DOTS_PER_INCH, DEFAULT_PLOT_SYMBOL_SIZE, ErrorBars, LineStyle, Symbol,
     points_to_px,
@@ -88,7 +89,8 @@ struct CurveParams {
     dash_offset: f32,
     /// 1.0 to fill dash gaps with `gap_color`, else 0.0 to discard them.
     use_gap_color: f32,
-    _pad: [f32; 2],
+    interpolation: u32,
+    _pad: u32,
 }
 
 impl LineStyle {
@@ -176,6 +178,8 @@ impl FillMask {
 struct FillParams {
     ortho: [[f32; 4]; 4],
     color: [f32; 4],
+    interpolation: u32,
+    _pad: [u32; 3],
 }
 
 /// Params block for the error-bar shader. Same layout as the marker block up
@@ -257,6 +261,7 @@ pub struct CurveData {
     /// The float width of the caller's data, which decides the vertices the
     /// silx curve pick compares; [`DataPrecision::F64`] by default.
     pub precision: DataPrecision,
+    pub interpolation: CurveInterpolation,
 }
 
 impl CurveData {
@@ -280,7 +285,13 @@ impl CurveData {
             marker_size: DEFAULT_PLOT_SYMBOL_SIZE,
             y_axis: YAxis::Left,
             precision: DataPrecision::F64,
+            interpolation: Linear,
         }
+    }
+
+    pub fn with_interpolation(mut self, interpolation: CurveInterpolation) -> Self {
+        self.interpolation = interpolation;
+        self
     }
 
     /// Color each vertex individually; each segment is a gradient between its
@@ -969,6 +980,7 @@ pub struct GpuCurve {
     stored: Vec<[f32; 2]>,
     /// The `axis_scale` the buffers were last built for.
     axis_scale: [Scale; 2],
+    interpolation: CurveInterpolation,
 }
 
 /// The `(ortho, viewport_px)` a curve's dash arc length was last computed for;
@@ -1422,6 +1434,7 @@ impl GpuCurve {
             origin: geometry.origin,
             stored: positions,
             axis_scale: [Scale::Linear; 2],
+            interpolation: curve.interpolation,
         };
         // Seed the params blocks; the per-frame transform, viewport and
         // data foreground overwrite them.
@@ -1538,6 +1551,7 @@ impl GpuCurve {
         self.monotonic_x = is_monotonic(&curve.x);
         self.decimate_key = None;
         self.arclen_key = None;
+        self.interpolation = curve.interpolation;
         true
     }
 
@@ -1603,7 +1617,8 @@ impl GpuCurve {
             && !self.line_style.is_dashed()
             && self.monotonic_x
             && columns > 0
-            && self.full_count as u64 > 2 * bins as u64 + 2;
+            && self.full_count as u64 > 2 * bins as u64 + 2
+            && self.interpolation == CurveInterpolation::Linear;
 
         if !beneficial {
             // Restore the full source if a previous view had decimated it.
@@ -1689,7 +1704,8 @@ impl GpuCurve {
             use_vertex_color: if self.vertex_color { 1.0 } else { 0.0 },
             dash_offset,
             use_gap_color: if self.gap_color.is_some() { 1.0 } else { 0.0 },
-            _pad: [0.0; 2],
+            interpolation: self.interpolation as u32,
+            _pad: 0,
         };
         queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&params));
 
@@ -1720,6 +1736,8 @@ impl GpuCurve {
         let fill = FillParams {
             ortho,
             color: self.color,
+            interpolation: self.interpolation as u32,
+            _pad: [0; 3],
         };
         queue.write_buffer(&self.fill_params, 0, bytemuck::bytes_of(&fill));
 
@@ -1777,9 +1795,14 @@ impl GpuCurve {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        let segments_per_pair: u32 = match self.interpolation {
+            CurveInterpolation::Linear => 1,
+            CurveInterpolation::StepPre | CurveInterpolation::StepPost => 2,
+            CurveInterpolation::StepMid => 3,
+        };
         pass.set_pipeline(&pipeline.fill_parity_pipeline);
         pass.set_bind_group(0, &self.fill_bind_group, &[]);
-        pass.draw(0..6 * (self.count - 1), 0..1);
+        pass.draw(0..6 * (self.count - 1) * segments_per_pair, 0..1);
         drop(pass);
         self.fill_mask = Some(mask);
     }
@@ -1801,8 +1824,15 @@ impl GpuCurve {
             render_pass.draw(0..3, 0..1);
             return;
         }
-        // 6 vertices (two triangles) per segment; segment count = points - 1.
-        let vertices = 6 * (self.count - 1);
+        // 6 vertices (two triangles) per segment. Non-linear interpolation
+        // expands each point-pair into 2 (pre/post) or 3 (mid) sub-segments,
+        // so the vertex count scales accordingly — matching curve.wgsl.
+        let segments_per_pair: u32 = match self.interpolation {
+            CurveInterpolation::Linear => 1,
+            CurveInterpolation::StepPre | CurveInterpolation::StepPost => 2,
+            CurveInterpolation::StepMid => 3,
+        };
+        let vertices = 6 * (self.count - 1) * segments_per_pair;
         render_pass.set_pipeline(&pipeline.fill_pipeline);
         render_pass.set_bind_group(0, &self.fill_bind_group, &[]);
         render_pass.draw(0..vertices, 0..1);
@@ -1833,8 +1863,15 @@ impl GpuCurve {
         if self.count < 2 || !self.line_style.draws_line() {
             return;
         }
-        // 6 vertices (two triangles) per segment; segment count = points - 1.
-        let vertices = 6 * (self.count - 1);
+        // Number of generated line segments per source-point pair.
+        let segments_per_pair = match self.interpolation {
+            CurveInterpolation::Linear => 1,
+            CurveInterpolation::StepPre | CurveInterpolation::StepPost => 2,
+            CurveInterpolation::StepMid => 3,
+        };
+
+        let vertices = 6 * segments_per_pair * (self.count - 1);
+
         render_pass.set_pipeline(&pipeline.pipeline);
         render_pass.set_bind_group(0, &self.bind_group, &[]);
         render_pass.draw(0..vertices, 0..1);

@@ -13,7 +13,7 @@ use egui::{Color32, Pos2, Rect};
 
 use crate::core::colormap::Colormap;
 use crate::core::curve_pick::DataPrecision;
-use crate::core::items::{Baseline, DEFAULT_PLOT_SYMBOL_SIZE, ErrorBars, LineStyle, Symbol};
+use crate::core::items::{Baseline, CurveInterpolation, DEFAULT_PLOT_SYMBOL_SIZE, ErrorBars, LineStyle, Symbol};
 use crate::core::marker::MarkerConstraint;
 use crate::core::shape::ShapeKind;
 use crate::core::transform::{KeepDim, Margins, Scale, YAxis};
@@ -61,6 +61,7 @@ pub struct CurveSpec<'a> {
     /// The float width of the caller's data (silx `_castArrayTo`), which the
     /// curve pick stores the vertices by.
     pub precision: DataPrecision,
+    pub interpolation: CurveInterpolation,
 }
 
 impl<'a> CurveSpec<'a> {
@@ -84,6 +85,7 @@ impl<'a> CurveSpec<'a> {
             x_label: None,
             y_label: None,
             precision: DataPrecision::F64,
+            interpolation: CurveInterpolation::Linear,
         }
     }
 
@@ -102,6 +104,12 @@ impl<'a> CurveSpec<'a> {
         spec.symbol = Some(symbol);
         spec.symbol_size = symbol_size;
         spec
+    }
+
+    /// Set the curve interpolation mode (linear or step).
+    pub fn with_interpolation(mut self, interpolation: CurveInterpolation) -> Self {
+        self.interpolation = interpolation;
+        self
     }
 }
 

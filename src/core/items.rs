@@ -645,6 +645,15 @@ impl ErrorBars {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CurveInterpolation {
+    #[default]
+    Linear,
+    StepPre,
+    StepPost,
+    StepMid,
+}
+
 #[cfg(test)]
 mod tests {
 
