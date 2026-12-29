@@ -64,13 +64,19 @@ impl AxisConstraints {
             return (lo, hi);
         }
 
-        // 1. Cap the max span to the position window when both bounds and a
-        //    max range are set (silx ViewConstraints.update, panzoom.py:297-305).
+        // 1. Cap the max span to the position window when both bounds are set
+        //    (silx ViewConstraints.update, panzoom.py:297-305). Without this,
+        //    a view wider than `[min_pos, max_pos]` with only one end out
+        //    shifts past the opposite bound and oscillates on every call.
         let mut effective_max_range = self.max_range;
-        if let (Some(max_range), Some(min_pos), Some(max_pos)) =
-            (self.max_range, self.min_pos, self.max_pos)
+        if let (Some(min_pos), Some(max_pos)) = (self.min_pos, self.max_pos)
+            && max_pos > min_pos
         {
-            effective_max_range = Some(max_range.min(max_pos - min_pos));
+            let window = max_pos - min_pos;
+            effective_max_range = Some(match effective_max_range {
+                Some(max_range) => max_range.min(window),
+                None => window,
+            });
         }
 
         // 2. Clamp the span.
@@ -106,13 +112,23 @@ impl AxisConstraints {
             }
             (Some(min_pos), None) => {
                 let shift = min_pos - new_lo;
-                new_lo += shift;
+                new_lo = min_pos;
                 new_hi += shift;
+                if let Some(max_pos) = self.max_pos
+                    && new_hi > max_pos
+                {
+                    new_hi = max_pos;
+                }
             }
             (None, Some(max_pos)) => {
                 let shift = max_pos - new_hi;
                 new_lo += shift;
-                new_hi += shift;
+                new_hi = max_pos;
+                if let Some(min_pos) = self.min_pos
+                    && new_lo < min_pos
+                {
+                    new_lo = min_pos;
+                }
             }
             (None, None) => {}
         }
@@ -2184,6 +2200,28 @@ mod tests {
         let (lo, hi) = c.apply(-2.0, 3.0);
         assert!((lo - 0.0).abs() < 1e-10, "lo={lo}");
         assert!((hi - 5.0).abs() < 1e-10, "hi={hi}");
+    }
+
+    #[test]
+    fn axis_constraints_single_sided_overshoot_snaps_and_is_idempotent() {
+        let c = AxisConstraints {
+            min_pos: Some(0.0),
+            max_pos: Some(3000.0),
+            ..Default::default()
+        };
+        // View [0, 11500] has only hi > max_pos (lo == min_pos is not below).
+        // Shifting without capping to `[min_pos, max_pos]` would push lo to
+        // -8500 and then oscillate back to [0, 11500] on the next apply.
+        let (lo, hi) = c.apply(0.0, 11_500.0);
+        assert!((lo - 0.0).abs() < 1e-10, "lo={lo}");
+        assert!((hi - 3000.0).abs() < 1e-10, "hi={hi}");
+        assert_eq!(c.apply(lo, hi), (lo, hi));
+
+        // Symmetric case: only lo < min_pos while hi == max_pos.
+        let (lo2, hi2) = c.apply(-8500.0, 3000.0);
+        assert!((lo2 - 0.0).abs() < 1e-10, "lo2={lo2}");
+        assert!((hi2 - 3000.0).abs() < 1e-10, "hi2={hi2}");
+        assert_eq!(c.apply(lo2, hi2), (lo2, hi2));
     }
 
     #[test]
